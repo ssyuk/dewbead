@@ -1,39 +1,71 @@
-<!--
-This README describes the package. If you publish this package to pub.dev,
-this README's contents appear on the landing page for your package.
+# dewbead
 
-For information about how to write a good package README, see the guide for
-[writing package pages](https://dart.dev/tools/pub/writing-package-pages).
+Pure-Dart parser for `dewbead` lines — the single-line output format of the
+`dewdrop` schedule-extraction model. Turns one line into a structured
+`ParsedEvent`. No runtime dependencies.
 
-For general information about developing packages, see the Dart guide for
-[creating packages](https://dart.dev/tools/pub/create-packages)
-and the Flutter guide for
-[developing packages and plugins](https://flutter.dev/to/develop-packages).
--->
+## Design: two stages, NOW isolated
 
-TODO: Put a short description of the package here that helps potential users
-know whether this package might be useful for them.
+The model never knows the current time. So does the parser's stage 1:
 
-## Features
+- `parse(String) -> AstResult` — pure syntax, **never touches NOW**.
+- `resolve(DewbeadAst, DateTime now, {String? sourceText}) -> ParsedEvent` —
+  the only place NOW is used (weekday/week math, carry, year inference,
+  endpoint computation, review flags).
+- `parseDewbead(String, DateTime now, {String? sourceText}) -> ParseResult` —
+  runs both.
 
-TODO: List what your package can do. Maybe include images, gifs, or videos.
+Parsing never throws: failures come back as `Err(reason, rawInput)`.
 
-## Getting started
+## Grammar (summary)
 
-TODO: List prerequisites and provide or point to information on how to
-start using the package.
+```
+line       = "N" | type body
+type       = "E" (event) | "T" (todo)
+body       = when ["@" location] ">" title
+when       = datetime ["~" endpoint]      // "~" is event-only
+datetime   = t-anchor | n-anchor | absolute
+t-anchor   = "t" [±Nd|±Nw] [".WD"] [hh:mm]   // date anchor; no h/m
+n-anchor   = "n" {±N(d|h|m)}                 // now anchor; no clock
+absolute   = (yyyy-)mm-dd [hh:mm]
+endpoint   = "+"… duration | hh:mm (date from start) | absolute
+```
+
+- All-day when no clock is present (`n`-anchors are never all-day).
+- Week = Monday start (ISO-8601). `t+Nw` = `+N*7` days.
+- ClockEndpoint earlier than start rolls to the next day (`22:00~02:00`).
+- AbsoluteEndpoint with omitted year infers from **start**, not NOW.
 
 ## Usage
 
-TODO: Include short and useful examples for package users. Add longer examples
-to `/example` folder.
-
 ```dart
-const like = 'sample';
+import 'package:dewbead/dewbead.dart';
+
+void main() {
+  final now = DateTime.now(); // local wall-clock; result keeps this offset
+  switch (parseDewbead('Et+1d15:00~+1h@회의실>스탠드업', now)) {
+    case Ok(:final value):
+      print(value.start);    // 2026-03-11 15:00 (local)
+      print(value.end);      // 2026-03-11 16:00
+      print(value.location); // 회의실
+    case Err(:final reason):
+      print('parse failed: $reason');
+  }
+}
 ```
 
-## Additional information
+## Time zones
 
-TODO: Tell users more about the package: where to find more information, how to
-contribute to the package, how to file issues, what response they can expect
-from the package authors, and more.
+`start`/`end` are naive local `DateTime`s carrying the wall-clock in NOW's
+zone. The library never converts to UTC, so `toIso8601String()` never emits
+`Z`. If you need an explicit zone, apply it at your app boundary.
+
+## Known limitations (v1)
+
+- No per-month day/leap validation: `02-30` rolls over via `DateTime`
+  normalization (→ `03-02`).
+- Model-owned review flags (`vague_time`, etc.) are not yet carried on the
+  line; only code flags (`inferredDate`, `inferredTitle`, `partialInfo`) are
+  emitted. `inferredTitle` normalization aggressiveness is still being tuned.
+
+See `dewbead-v1.md` for the full format specification.
