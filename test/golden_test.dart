@@ -118,7 +118,7 @@ void main() {
         end: DateTime(2026, 3, 15),
       ),
     ),
-    ('N', ParsedEvent(type: DewbeadType.none)),
+    ('N', ParsedEvent(type: DewbeadType.none, title: null)),
     // beyond §9 — ClockEndpoint midnight rollover (spec §5).
     (
       'Et+1d22:00~02:00>마감조',
