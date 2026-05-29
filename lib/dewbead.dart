@@ -1,8 +1,7 @@
-/// Support for doing something awesome.
+/// Parse `dewdrop` output lines (dewbead) into structured calendar events.
 ///
-/// More dartdocs go here.
+/// Two stages keep NOW isolated: [parse] (NOW-free syntax) and [resolve]
+/// (NOW-based absolutization). [parseDewbead] runs both.
 library;
 
-export 'src/dewbead_base.dart';
-
-// TODO: Export any libraries intended for clients of this package.
+export 'src/types.dart';
