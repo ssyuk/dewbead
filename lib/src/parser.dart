@@ -70,17 +70,17 @@ class _ParseException implements Exception {
 
 final _todayRe = RegExp(
   r'^t'
-  r'(?:([+-]\d+)([dw]))?'
+  r'(?:([+-]\d{1,9})([dw]))?'
   r'(?:\.(mon|tue|wed|thu|fri|sat|sun))?'
   r'(?:(\d{1,2}):(\d{2}))?$',
 );
 
 final _absRe = RegExp(
   r'^(?:(\d{4})-)?(\d{2})-(\d{2})'
-  r'(?:\s*(\d{1,2}):(\d{2}))?$',
+  r'(?:[ ](\d{1,2}):(\d{2}))?$',
 );
 
-final _deltaRe = RegExp(r'([+-]?\d+)([dhm])');
+final _deltaRe = RegExp(r'([+-]?\d{1,9})([dhm])');
 final _clockOnlyRe = RegExp(r'^(\d{1,2}):(\d{2})$');
 
 const _weekdays = <String, Weekday>{

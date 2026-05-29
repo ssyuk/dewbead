@@ -76,6 +76,12 @@ void main() {
       'malformed endpoint',
       () => expect(err('Et+1d14:00~zzz>x'), ParseError.malformedEndpoint),
     );
+    test('over-long numeric offset is graceful (no throw)', () {
+      expect(
+        err('Et+99999999999999999999999999999999d>x'),
+        ParseError.malformedDatetime,
+      );
+    });
   });
 
   group('today anchor', () {
@@ -104,6 +110,15 @@ void main() {
       expect(a.offset, -2);
       expect(a.offsetUnit, DateUnit.day);
     });
+    test('bare t is a valid all-day today anchor', () {
+      final a = parse('Et>x');
+      expect(a, isA<Ok<DewbeadAst>>());
+      final t = (a as Ok<DewbeadAst>).value.when as TodayAnchor;
+      expect(t.offset, isNull);
+      expect(t.offsetUnit, isNull);
+      expect(t.weekday, isNull);
+      expect(t.clock, isNull);
+    });
   });
 
   group('now anchor', () {
@@ -122,6 +137,11 @@ void main() {
       expect((ast('En+30m>x').when as NowAnchor).deltas, [
         const Delta(30, TimeUnit.minute),
       ]);
+    });
+    test('bare n with no deltas is malformed', () {
+      final r = parse('En>x');
+      expect(r, isA<Err<DewbeadAst>>());
+      expect((r as Err<DewbeadAst>).reason, ParseError.malformedDatetime);
     });
   });
 
