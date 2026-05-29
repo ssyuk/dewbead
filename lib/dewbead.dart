@@ -4,4 +4,5 @@
 /// (NOW-based absolutization). [parseDewbead] runs both.
 library;
 
+export 'src/ast.dart';
 export 'src/types.dart';
