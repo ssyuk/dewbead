@@ -46,8 +46,8 @@ void main() {
   final now = DateTime(2026, 3, 10, 9, 0); // Tuesday, local
   switch (parseDewbead('Et+1d15:00~+1h@회의실>스탠드업', now)) {
     case Ok(:final value):
-      print(value.start);    // 2026-03-11 15:00 (local)
-      print(value.end);      // 2026-03-11 16:00
+      print(value.start);    // 2026-03-11 15:00:00.000
+      print(value.end);      // 2026-03-11 16:00:00.000
       print(value.location); // 회의실
     case Err(:final reason):
       print('parse failed: $reason');
