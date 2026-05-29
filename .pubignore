@@ -1,2 +1,8 @@
 # Internal planning/design docs — kept in git, not shipped to pub.dev.
 docs/
+
+# A .pubignore overrides .gitignore in this directory, so the editor
+# artifacts excluded there must be repeated here to keep them out of the
+# published archive.
+.idea/
+*.iml

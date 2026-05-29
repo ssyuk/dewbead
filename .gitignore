@@ -9,5 +9,3 @@ pubspec.lock
 # IDE / editor artifacts
 .idea/
 *.iml
-
-docs/
