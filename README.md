@@ -42,7 +42,8 @@ endpoint   = "+"… duration | hh:mm (date from start) | absolute
 import 'package:dewbead/dewbead.dart';
 
 void main() {
-  final now = DateTime.now(); // local wall-clock; result keeps this offset
+  // Fixed `now` here so the output is deterministic; in your app pass DateTime.now().
+  final now = DateTime(2026, 3, 10, 9, 0); // Tuesday, local
   switch (parseDewbead('Et+1d15:00~+1h@회의실>스탠드업', now)) {
     case Ok(:final value):
       print(value.start);    // 2026-03-11 15:00 (local)
