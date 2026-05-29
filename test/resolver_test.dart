@@ -174,6 +174,15 @@ void main() {
       expect(e.start, DateTime(2026, 12, 30, 9, 0));
       expect(e.end, DateTime(2027, 1, 2, 18, 0));
     });
+    test('all-day start with a clock endpoint keeps isAllDay from start', () {
+      final e = resolve(
+        ev(const TodayAnchor(), end: const ClockEndpoint(Clock(16, 0))),
+        now,
+      );
+      expect(e.isAllDay, isTrue);
+      expect(e.start, DateTime(2026, 3, 10));
+      expect(e.end, DateTime(2026, 3, 10, 16, 0));
+    });
   });
 
   group('review flags', () {
@@ -209,6 +218,40 @@ void main() {
         now,
       );
       expect(e.review, isNot(contains(ReviewFlag.inferredTitle)));
+    });
+  });
+
+  group('review flag combinations', () {
+    test('inferredDate and inferredTitle together on a todo', () {
+      final e = resolve(
+        const DewbeadAst(
+          type: DewbeadType.todo,
+          when: AbsoluteDate(month: 3, day: 5),
+          title: '미팅',
+        ),
+        now,
+        sourceText: '3월 5일 회의',
+      );
+      expect(
+        e.review,
+        containsAll(<ReviewFlag>[
+          ReviewFlag.inferredDate,
+          ReviewFlag.inferredTitle,
+        ]),
+      );
+    });
+
+    test('inferredDate fires for an event too (not only todo)', () {
+      final e = resolve(
+        const DewbeadAst(
+          type: DewbeadType.event,
+          when: AbsoluteDate(month: 3, day: 15),
+          title: '행사',
+        ),
+        now,
+      );
+      expect(e.start, DateTime(2026, 3, 15));
+      expect(e.review, contains(ReviewFlag.inferredDate));
     });
   });
 

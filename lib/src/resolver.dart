@@ -5,8 +5,10 @@ import 'types.dart';
 ///
 /// [now] is a local wall-clock; results are local [DateTime]s in NOW's zone
 /// (never UTC). [sourceText], when supplied, is the original natural-language
-/// text and enables the [ReviewFlag.inferredTitle] check. Total function: a
-/// valid AST always resolves.
+/// text and enables the [ReviewFlag.inferredTitle] check.
+/// Total over any AST produced by [parse]: an [DewbeadType.event] or
+/// [DewbeadType.todo] AST from the parser always carries a non-null
+/// [DewbeadAst.when], so resolution never fails.
 ParsedEvent resolve(DewbeadAst ast, DateTime now, {String? sourceText}) {
   if (ast.type == DewbeadType.none) {
     return const ParsedEvent(type: DewbeadType.none);
@@ -65,6 +67,7 @@ _Resolved _resolveDate(DateSpec spec, DateTime now) {
 _Resolved _resolveToday(TodayAnchor a, DateTime now) {
   var date = DateTime(now.year, now.month, now.day);
   if (a.offset != null) {
+    // null offsetUnit defaults to day; the parser always sets both together.
     final days = a.offsetUnit == DateUnit.week ? a.offset! * 7 : a.offset!;
     date = DateTime(date.year, date.month, date.day + days);
   }
