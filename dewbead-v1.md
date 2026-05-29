@@ -1,4 +1,4 @@
-# dewbead v1 명세서
+# dewbead v1 spec
 
 > 일정 추출 모델 `dewdrop`(Gemma 3 270M, fine-tuned)의 **출력 포맷** 정의.
 > 모델은 `dewbead` 한 줄을 생성하고, 절대화·검증은 전부 Dart 후처리 레이어가 담당한다.
