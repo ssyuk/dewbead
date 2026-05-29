@@ -5,6 +5,7 @@
 library;
 
 export 'src/ast.dart';
+export 'src/facade.dart';
 export 'src/parser.dart';
 export 'src/resolver.dart';
 export 'src/types.dart';
