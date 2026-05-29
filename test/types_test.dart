@@ -28,6 +28,9 @@ void main() {
       const Err<int>(ParseError.empty, 'raw'),
       equals(const Err<int>(ParseError.empty, 'raw')),
     );
-    expect(const Ok<int>(1), isNot(equals(const Err<int>(ParseError.empty, ''))));
+    expect(
+      const Ok<int>(1),
+      isNot(equals(const Err<int>(ParseError.empty, ''))),
+    );
   });
 }

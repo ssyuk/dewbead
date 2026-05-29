@@ -77,8 +77,15 @@ class ParsedEvent {
       other.review.containsAll(review);
 
   @override
-  int get hashCode => Object.hash(type, title, isAllDay, start, end, location,
-      Object.hashAllUnordered(review));
+  int get hashCode => Object.hash(
+    type,
+    title,
+    isAllDay,
+    start,
+    end,
+    location,
+    Object.hashAllUnordered(review),
+  );
 
   @override
   String toString() =>

@@ -97,7 +97,7 @@ final class AbsoluteEndpoint extends EndpointSpec {
 }
 
 /// Pure syntactic parse of one dewbead line (NOW-free).
-class DewbeadAst {
+final class DewbeadAst {
   final DewbeadType type;
   final DateSpec? when;
   final EndpointSpec? endpoint;

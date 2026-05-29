@@ -8,16 +8,24 @@ void main() {
   });
 
   test('Delta equality', () {
-    expect(const Delta(85, TimeUnit.minute),
-        equals(const Delta(85, TimeUnit.minute)));
-    expect(const Delta(1, TimeUnit.day),
-        isNot(equals(const Delta(1, TimeUnit.hour))));
+    expect(
+      const Delta(85, TimeUnit.minute),
+      equals(const Delta(85, TimeUnit.minute)),
+    );
+    expect(
+      const Delta(1, TimeUnit.day),
+      isNot(equals(const Delta(1, TimeUnit.hour))),
+    );
   });
 
   test('DewbeadAst holds anchor + endpoint', () {
     const a = DewbeadAst(
       type: DewbeadType.event,
-      when: TodayAnchor(offset: 1, offsetUnit: DateUnit.day, clock: Clock(15, 0)),
+      when: TodayAnchor(
+        offset: 1,
+        offsetUnit: DateUnit.day,
+        clock: Clock(15, 0),
+      ),
       endpoint: DurationEndpoint([Delta(1, TimeUnit.hour)]),
       title: '회의',
     );
