@@ -1,5 +1,14 @@
 /// What a dewbead line represents.
-enum DewbeadType { event, todo, none }
+enum DewbeadType {
+  /// A timed/dated event the user attends.
+  event,
+
+  /// A deadline-style item; its time is the due date.
+  todo,
+
+  /// An explicit "not a schedule item" line (the `N` token).
+  none,
+}
 
 /// Review hints attached to a [ParsedEvent].
 ///
@@ -63,6 +72,7 @@ class ParsedEvent {
       other.start == start &&
       other.end == end &&
       other.location == location &&
+      // length guard + containsAll == order-independent Set equality (no package:collection)
       other.review.length == review.length &&
       other.review.containsAll(review);
 
