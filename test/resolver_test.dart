@@ -36,22 +36,36 @@ void main() {
   group('week anchor (w)', () {
     test('this week Friday (Monday start)', () {
       final e = resolve(
-        ev(const Datetime(date: WeekDate(0, Weekday.fri), time: ClockTime(19, 0))),
+        ev(
+          const Datetime(
+            date: WeekDate(0, Weekday.fri),
+            time: ClockTime(19, 0),
+          ),
+        ),
         now,
       );
       expect(e.start, DateTime(2026, 3, 13, 19, 0));
     });
     test('w+3.thu all-day', () {
-      final e = resolve(ev(const Datetime(date: WeekDate(3, Weekday.thu))), now);
+      final e = resolve(
+        ev(const Datetime(date: WeekDate(3, Weekday.thu))),
+        now,
+      );
       expect(e.start, DateTime(2026, 4, 2));
       expect(e.isAllDay, isTrue);
     });
     test('w+1.mon', () {
-      final e = resolve(ev(const Datetime(date: WeekDate(1, Weekday.mon))), now);
+      final e = resolve(
+        ev(const Datetime(date: WeekDate(1, Weekday.mon))),
+        now,
+      );
       expect(e.start, DateTime(2026, 3, 16));
     });
     test('past weekday (w.mon while Tue) computed as-is, no correction', () {
-      final e = resolve(ev(const Datetime(date: WeekDate(0, Weekday.mon))), now);
+      final e = resolve(
+        ev(const Datetime(date: WeekDate(0, Weekday.mon))),
+        now,
+      );
       expect(e.start, DateTime(2026, 3, 9));
     });
   });
@@ -76,10 +90,13 @@ void main() {
       expect(e.start, DateTime(2026, 4, 30));
       expect(e.review, contains(ReviewFlag.inferredDate));
     });
-    test('year carry across December (mo+10.15 from March -> Jan next year)', () {
-      final e = resolve(ev(const Datetime(date: MonthDate(10, 15))), now);
-      expect(e.start, DateTime(2027, 1, 15));
-    });
+    test(
+      'year carry across December (mo+10.15 from March -> Jan next year)',
+      () {
+        final e = resolve(ev(const Datetime(date: MonthDate(10, 15))), now);
+        expect(e.start, DateTime(2027, 1, 15));
+      },
+    );
     test('mo-1.15 from January carries back to December of prior year', () {
       final e = resolve(
         ev(const Datetime(date: MonthDate(-1, 15))),
@@ -93,7 +110,12 @@ void main() {
   group('relative time (n)', () {
     test('n+1h is from-now', () {
       final e = resolve(
-        ev(const Datetime(date: TodayDate(0), time: RelativeTime([Delta(1, TimeUnit.hour)]))),
+        ev(
+          const Datetime(
+            date: TodayDate(0),
+            time: RelativeTime([Delta(1, TimeUnit.hour)]),
+          ),
+        ),
         now,
       );
       expect(e.start, DateTime(2026, 3, 10, 10, 0));
@@ -101,10 +123,15 @@ void main() {
     });
     test('n+1d1h carries past midnight', () {
       final e = resolve(
-        ev(const Datetime(
-          date: TodayDate(0),
-          time: RelativeTime([Delta(1, TimeUnit.day), Delta(1, TimeUnit.hour)]),
-        )),
+        ev(
+          const Datetime(
+            date: TodayDate(0),
+            time: RelativeTime([
+              Delta(1, TimeUnit.day),
+              Delta(1, TimeUnit.hour),
+            ]),
+          ),
+        ),
         now,
       );
       expect(e.start, DateTime(2026, 3, 11, 10, 0));
@@ -185,7 +212,10 @@ void main() {
             time: ClockTime(9, 0),
           ),
           end: const DatetimeEndpoint(
-            Datetime(date: AbsoluteDate(month: 1, day: 2), time: ClockTime(18, 0)),
+            Datetime(
+              date: AbsoluteDate(month: 1, day: 2),
+              time: ClockTime(18, 0),
+            ),
           ),
         ),
         now,

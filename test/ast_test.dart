@@ -19,10 +19,7 @@ void main() {
   });
 
   test('Datetime holds date_part + optional time_part', () {
-    const dt = Datetime(
-      date: TodayDate(1),
-      time: ClockTime(15, 0),
-    );
+    const dt = Datetime(date: TodayDate(1), time: ClockTime(15, 0));
     expect(dt.date, isA<TodayDate>());
     expect((dt.date as TodayDate).offset, 1);
     expect(dt.time, isA<ClockTime>());
@@ -122,9 +119,11 @@ void main() {
     );
     expect(
       const RelativeTime([Delta(1, TimeUnit.hour)]),
-      isNot(equals(
-        const RelativeTime([Delta(1, TimeUnit.hour), Delta(1, TimeUnit.day)]),
-      )),
+      isNot(
+        equals(
+          const RelativeTime([Delta(1, TimeUnit.hour), Delta(1, TimeUnit.day)]),
+        ),
+      ),
     );
   });
 
@@ -154,11 +153,13 @@ void main() {
       const DatetimeEndpoint(
         Datetime(date: TodayDate(2), time: ClockTime(2, 0)),
       ),
-      isNot(equals(
-        const DatetimeEndpoint(
-          Datetime(date: TodayDate(3), time: ClockTime(2, 0)),
+      isNot(
+        equals(
+          const DatetimeEndpoint(
+            Datetime(date: TodayDate(3), time: ClockTime(2, 0)),
+          ),
         ),
-      )),
+      ),
     );
   });
 }

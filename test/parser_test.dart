@@ -5,7 +5,11 @@ void main() {
   // Parse a single-record document and return its sole AST.
   DewbeadAst ast(String s) {
     final r = parse(s);
-    expect(r.errors, isEmpty, reason: 'unexpected errors for "$s": ${r.errors}');
+    expect(
+      r.errors,
+      isEmpty,
+      reason: 'unexpected errors for "$s": ${r.errors}',
+    );
     expect(r.asts, hasLength(1), reason: 'expected 1 ast for "$s": ${r.asts}');
     return r.asts.single;
   }
@@ -135,10 +139,7 @@ void main() {
       );
     });
     test('MM-DD no year', () {
-      expect(
-        ast('T03-15>x').when.date,
-        const AbsoluteDate(month: 3, day: 15),
-      );
+      expect(ast('T03-15>x').when.date, const AbsoluteDate(month: 3, day: 15));
     });
     test('absolute with /clock', () {
       final a = ast('E2026-03-15/09:00>x');
@@ -155,10 +156,10 @@ void main() {
       expect(a.when.time, const RelativeTime([Delta(1, TimeUnit.hour)]));
     });
     test('chained relative deltas', () {
-      expect(
-        (ast('Et/n+1d1h>x').when.time as RelativeTime).deltas,
-        const [Delta(1, TimeUnit.day), Delta(1, TimeUnit.hour)],
-      );
+      expect((ast('Et/n+1d1h>x').when.time as RelativeTime).deltas, const [
+        Delta(1, TimeUnit.day),
+        Delta(1, TimeUnit.hour),
+      ]);
     });
     test('relative n on a non-zero t offset is malformed (t+3/n+1h)', () {
       expect(err('Et+3/n+1h>x'), ParseError.malformedDatetime);
@@ -185,7 +186,9 @@ void main() {
     test('duration', () {
       final e = ast('Et+1/15:00~+85m>x').endpoint;
       expect(e, isA<DurationEndpoint>());
-      expect((e as DurationEndpoint).deltas, const [Delta(85, TimeUnit.minute)]);
+      expect((e as DurationEndpoint).deltas, const [
+        Delta(85, TimeUnit.minute),
+      ]);
     });
     test('duration with multiple deltas', () {
       final e = ast('Et+1/15:00~+1h30m>x').endpoint;
@@ -196,10 +199,9 @@ void main() {
     });
     test('negative duration', () {
       final e = ast('Et+1/15:00~-30m>x').endpoint;
-      expect(
-        (e as DurationEndpoint).deltas,
-        const [Delta(-30, TimeUnit.minute)],
-      );
+      expect((e as DurationEndpoint).deltas, const [
+        Delta(-30, TimeUnit.minute),
+      ]);
     });
     test('datetime endpoint with a week anchor', () {
       final e = ast('Et+1/22:00~w.fri/10:00>x').endpoint;

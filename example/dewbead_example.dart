@@ -2,8 +2,7 @@ import 'package:dewbead/dewbead.dart';
 
 void main() {
   final now = DateTime.now();
-  const document =
-      'Et+1/15:00~+1h@회의실>스탠드업;;Tw.fri>보고서;;Tmo+1.17>정기검진;;쓰레기';
+  const document = 'Et+1/15:00~+1h@회의실>스탠드업;;Tw.fri>보고서;;Tmo+1.17>정기검진;;쓰레기';
 
   final result = parseDewbead(document, now);
 

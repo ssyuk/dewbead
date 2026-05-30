@@ -115,10 +115,8 @@ class ParseResult {
       _listEq(other.errors, errors);
 
   @override
-  int get hashCode => Object.hash(
-    Object.hashAll(events),
-    Object.hashAll(errors),
-  );
+  int get hashCode =>
+      Object.hash(Object.hashAll(events), Object.hashAll(errors));
 
   @override
   String toString() => 'ParseResult(events: $events, errors: $errors)';

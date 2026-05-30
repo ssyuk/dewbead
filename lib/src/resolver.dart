@@ -51,13 +51,23 @@ _Resolved _resolveDatetime(Datetime when, DateTime now, {DateTime? absRef}) {
   // Relative time is from-now and ignores the date_part (parser guarantees t0).
   final time = when.time;
   if (time is RelativeTime) {
-    return (dt: now.add(_sumDeltas(time.deltas)), isAllDay: false, inferredDate: false);
+    return (
+      dt: now.add(_sumDeltas(time.deltas)),
+      isAllDay: false,
+      inferredDate: false,
+    );
   }
 
   final d = _resolveDatePart(when.date, now, absRef ?? _today(now));
   if (time is ClockTime) {
     return (
-      dt: DateTime(d.date.year, d.date.month, d.date.day, time.hour, time.minute),
+      dt: DateTime(
+        d.date.year,
+        d.date.month,
+        d.date.day,
+        time.hour,
+        time.minute,
+      ),
       isAllDay: false,
       inferredDate: d.inferredDate,
     );
@@ -120,7 +130,11 @@ _ResolvedDate _resolveDatePart(DatePart part, DateTime now, DateTime absRef) {
 _Resolved _resolveEndpoint(EndpointSpec ep, DateTime start, DateTime now) {
   switch (ep) {
     case DurationEndpoint d:
-      return (dt: start.add(_sumDeltas(d.deltas)), isAllDay: false, inferredDate: false);
+      return (
+        dt: start.add(_sumDeltas(d.deltas)),
+        isAllDay: false,
+        inferredDate: false,
+      );
     case DatetimeEndpoint d:
       // Absolute MM-DD end year is inferred from START, not NOW (§7).
       return _resolveDatetime(d.datetime, now, absRef: start);
