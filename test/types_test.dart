@@ -22,15 +22,58 @@ void main() {
     expect(a, isNot(equals(b)));
   });
 
-  test('Ok/Err equality', () {
-    expect(const Ok<int>(1), equals(const Ok<int>(1)));
+  test('DewbeadType has only event and todo', () {
+    expect(DewbeadType.values, [DewbeadType.event, DewbeadType.todo]);
+  });
+
+  test('ReviewFlag has only the three code-owned flags', () {
+    expect(ReviewFlag.values, [
+      ReviewFlag.partialInfo,
+      ReviewFlag.inferredDate,
+      ReviewFlag.inferredTitle,
+    ]);
+  });
+
+  test('RecordError equality', () {
     expect(
-      const Err<int>(ParseError.empty, 'raw'),
-      equals(const Err<int>(ParseError.empty, 'raw')),
+      const RecordError(ParseError.empty, 'raw'),
+      equals(const RecordError(ParseError.empty, 'raw')),
     );
     expect(
-      const Ok<int>(1),
-      isNot(equals(const Err<int>(ParseError.empty, ''))),
+      const RecordError(ParseError.empty, 'raw'),
+      isNot(equals(const RecordError(ParseError.notADewbead, 'raw'))),
     );
+    expect(
+      const RecordError(ParseError.empty, 'raw'),
+      isNot(equals(const RecordError(ParseError.empty, 'different'))),
+    );
+  });
+
+  test('ParseResult equality on events + errors', () {
+    final a = ParseResult(
+      events: [ParsedEvent(type: DewbeadType.event, title: 'x')],
+      errors: const [RecordError(ParseError.empty, 'z')],
+    );
+    final b = ParseResult(
+      events: [ParsedEvent(type: DewbeadType.event, title: 'x')],
+      errors: const [RecordError(ParseError.empty, 'z')],
+    );
+    expect(a, equals(b));
+  });
+
+  test('ParseResult inequality on events', () {
+    final a = ParseResult(
+      events: [ParsedEvent(type: DewbeadType.event, title: 'x')],
+    );
+    final b = ParseResult(
+      events: [ParsedEvent(type: DewbeadType.event, title: 'y')],
+    );
+    expect(a, isNot(equals(b)));
+  });
+
+  test('ParseResult inequality on errors', () {
+    final a = ParseResult(errors: const [RecordError(ParseError.empty, 'a')]);
+    final b = ParseResult(errors: const [RecordError(ParseError.empty, 'b')]);
+    expect(a, isNot(equals(b)));
   });
 }

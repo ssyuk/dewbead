@@ -1,32 +1,21 @@
-/// What a dewbead line represents.
+/// What a dewbead record represents.
 enum DewbeadType {
   /// A timed/dated event the user attends.
   event,
 
   /// A deadline-style item; its time is the due date.
   todo,
-
-  /// An explicit "not a schedule item" line (the `N` token).
-  none,
 }
 
-/// Review hints attached to a [ParsedEvent].
+/// Code-owned review hints attached to a [ParsedEvent].
 ///
-/// The model-owned flags ([vagueTime], [unclearContext], [multipleCandidates])
-/// are reserved for a future protocol extension and are never emitted in v1.
-/// Code-owned flags emitted by `resolve`: [partialInfo] (empty title),
-/// [inferredDate] (year filled into an `MM-DD`), [inferredTitle] (title absent
-/// from the supplied source text).
-enum ReviewFlag {
-  vagueTime,
-  unclearContext,
-  multipleCandidates,
-  partialInfo,
-  inferredDate,
-  inferredTitle,
-}
+/// v2 carries no model-owned flags (`vague_time` etc. are out of scope, §8).
+/// [partialInfo]: empty title. [inferredDate]: a year was filled into an
+/// `MM-DD`, or an `mo` day was clamped to month-end. [inferredTitle]: the title
+/// is absent from the supplied source text.
+enum ReviewFlag { partialInfo, inferredDate, inferredTitle }
 
-/// Why a dewbead string could not be parsed.
+/// Why a dewbead record could not be parsed.
 enum ParseError {
   empty,
   notADewbead,
@@ -72,7 +61,7 @@ class ParsedEvent {
       other.start == start &&
       other.end == end &&
       other.location == location &&
-      // length guard + containsAll == order-independent Set equality (no package:collection)
+      // length guard + containsAll == order-independent Set equality.
       other.review.length == review.length &&
       other.review.containsAll(review);
 
@@ -93,38 +82,52 @@ class ParsedEvent {
       'start: $start, end: $end, location: $location, review: $review)';
 }
 
-/// Result of a parsing operation: [Ok] with a value, or [Err].
-sealed class Result<T> {
-  const Result();
-}
-
-/// Successful result wrapping [value].
-final class Ok<T> extends Result<T> {
-  final T value;
-  const Ok(this.value);
-
-  @override
-  bool operator ==(Object other) => other is Ok<T> && other.value == value;
-  @override
-  int get hashCode => value.hashCode;
-  @override
-  String toString() => 'Ok($value)';
-}
-
-/// Failed result carrying a [reason] and the original [rawInput].
-final class Err<T> extends Result<T> {
+/// One failed record from a parse: [reason] and the raw segment [rawInput].
+class RecordError {
   final ParseError reason;
   final String rawInput;
-  const Err(this.reason, this.rawInput);
+  const RecordError(this.reason, this.rawInput);
 
   @override
   bool operator ==(Object other) =>
-      other is Err<T> && other.reason == reason && other.rawInput == rawInput;
+      other is RecordError &&
+      other.reason == reason &&
+      other.rawInput == rawInput;
+
   @override
   int get hashCode => Object.hash(reason, rawInput);
+
   @override
-  String toString() => 'Err($reason, "$rawInput")';
+  String toString() => 'RecordError($reason, "$rawInput")';
 }
 
-/// Result of the combined parse + resolve pipeline.
-typedef ParseResult = Result<ParsedEvent>;
+/// Result of parsing a document: successfully [events] plus per-record
+/// [errors]. A document of `N` yields both lists empty.
+class ParseResult {
+  final List<ParsedEvent> events;
+  final List<RecordError> errors;
+  const ParseResult({this.events = const [], this.errors = const []});
+
+  @override
+  bool operator ==(Object other) =>
+      other is ParseResult &&
+      _listEq(other.events, events) &&
+      _listEq(other.errors, errors);
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAll(events),
+    Object.hashAll(errors),
+  );
+
+  @override
+  String toString() => 'ParseResult(events: $events, errors: $errors)';
+}
+
+bool _listEq<T>(List<T> a, List<T> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
