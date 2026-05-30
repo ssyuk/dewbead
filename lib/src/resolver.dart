@@ -111,6 +111,9 @@ _ResolvedDate _resolveDatePart(DatePart part, DateTime now, DateTime absRef) {
         inferredDate: clamped,
       );
     case AbsoluteDate p:
+      // An out-of-range day (e.g. 02-30, 04-31) is NOT clamped here — DateTime
+      // normalization rolls it over (Feb 30 -> Mar 2), unlike MonthDate above
+      // which clamps to month-end. This is a documented limitation (spec §7).
       if (p.year != null) {
         return (date: DateTime(p.year!, p.month, p.day), inferredDate: false);
       }

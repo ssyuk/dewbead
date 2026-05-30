@@ -107,6 +107,41 @@ void main() {
     });
   });
 
+  // Documented limitation (README): an absolute date whose day is invalid for
+  // its month is NOT rejected — it rolls over via DateTime normalization,
+  // UNLIKE the `mo` anchor which clamps to month-end. These tests pin that.
+  group('absolute invalid day-of-month rolls over (not clamped)', () {
+    test('explicit-year 2026-04-31 normalizes to 2026-05-01, no flag', () {
+      final e = resolve(
+        const DewbeadAst(
+          type: DewbeadType.event,
+          when: Datetime(date: AbsoluteDate(year: 2026, month: 4, day: 31)),
+          title: 'x',
+        ),
+        now,
+      );
+      expect(
+        e.start,
+        DateTime(2026, 5, 1),
+      ); // Apr 31 -> May 1, not clamped to Apr 30
+      expect(e.review, isEmpty); // explicit year -> no inferredDate
+    });
+    test('MM-DD 02-30 normalizes (Feb 30 -> Mar 2) then year-infers forward', () {
+      final e = resolve(
+        const DewbeadAst(
+          type: DewbeadType.todo,
+          when: Datetime(date: AbsoluteDate(month: 2, day: 30)),
+          title: 'x',
+        ),
+        now,
+      );
+      // Feb 30 2026 -> Mar 2 2026 via normalization; Mar 2 is before NOW (Mar 10)
+      // so MM-DD year inference rolls it to 2027. inferredDate is set.
+      expect(e.end, DateTime(2027, 3, 2));
+      expect(e.review, contains(ReviewFlag.inferredDate));
+    });
+  });
+
   group('relative time (n)', () {
     test('n+1h is from-now', () {
       final e = resolve(
