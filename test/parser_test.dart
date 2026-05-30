@@ -2,192 +2,238 @@ import 'package:dewbead/dewbead.dart';
 import 'package:test/test.dart';
 
 void main() {
+  // Parse a single-record document and return its sole AST.
   DewbeadAst ast(String s) {
     final r = parse(s);
-    expect(r, isA<Ok<DewbeadAst>>(), reason: 'expected Ok for "$s" but got $r');
-    return (r as Ok<DewbeadAst>).value;
+    expect(r.errors, isEmpty, reason: 'unexpected errors for "$s": ${r.errors}');
+    expect(r.asts, hasLength(1), reason: 'expected 1 ast for "$s": ${r.asts}');
+    return r.asts.single;
   }
 
+  // Parse a single-record document expected to fail; return its error reason.
   ParseError err(String s) {
     final r = parse(s);
-    expect(
-      r,
-      isA<Err<DewbeadAst>>(),
-      reason: 'expected Err for "$s" but got $r',
-    );
-    return (r as Err<DewbeadAst>).reason;
+    expect(r.errors, hasLength(1), reason: 'expected 1 error for "$s": $r');
+    return r.errors.single.reason;
   }
 
-  group('type & markers', () {
-    test('N -> none', () {
-      final a = ast('N');
-      expect(a.type, DewbeadType.none);
-      expect(a.when, isNull);
-      expect(a.title, isNull);
+  group('document split', () {
+    test('N -> empty asts and errors', () {
+      final r = parse('N');
+      expect(r.asts, isEmpty);
+      expect(r.errors, isEmpty);
     });
+    test('empty -> single empty error', () {
+      final r = parse('   ');
+      expect(r.asts, isEmpty);
+      expect(r.errors.single.reason, ParseError.empty);
+    });
+    test('two records via ;;', () {
+      final r = parse('Et+1/15:00>회의;;Tw.fri>보고서');
+      expect(r.errors, isEmpty);
+      expect(r.asts, hasLength(2));
+      expect(r.asts[0].type, DewbeadType.event);
+      expect(r.asts[1].type, DewbeadType.todo);
+    });
+    test('partial failure keeps the good record, collects the bad', () {
+      final r = parse('Et+1/15:00>회의;;쓰레기');
+      expect(r.asts, hasLength(1));
+      expect(r.asts.single.title, '회의');
+      expect(r.errors.single.rawInput, '쓰레기');
+      expect(r.errors.single.reason, ParseError.notADewbead);
+    });
+    test('segment "N" inside a multi-record is invalid', () {
+      final r = parse('Et+1/15:00>회의;;N');
+      expect(r.asts, hasLength(1));
+      expect(r.errors.single.reason, ParseError.notADewbead);
+    });
+    test('segments are trimmed', () {
+      final r = parse('Et+1/15:00>회의 ;; Tw.fri>보고서');
+      expect(r.errors, isEmpty);
+      expect(r.asts, hasLength(2));
+    });
+  });
+
+  group('type & markers', () {
     test('event + title after first >', () {
-      final a = ast('Et+1d>회의');
+      final a = ast('Et+1>회의');
       expect(a.type, DewbeadType.event);
       expect(a.title, '회의');
     });
     test('todo type', () => expect(ast('T03-15>제출').type, DewbeadType.todo));
-    test('title keeps > @ ~ : after first >', () {
-      expect(ast('Et+1d>a > b @ c ~ d : e').title, 'a > b @ c ~ d : e');
+    test('title keeps > @ ~ : / after first >', () {
+      expect(ast('Et+1>a > b @ c ~ d : e / f').title, 'a > b @ c ~ d : e / f');
     });
-    test('empty title allowed', () => expect(ast('Et+1w.mon>').title, ''));
+    test('empty title allowed', () => expect(ast('Ew+1.mon>').title, ''));
     test('location split on @', () {
-      final a = ast('Et.fri19:00~+85m@소극장>공연');
+      final a = ast('Ew.fri/19:00~+85m@소극장>공연');
       expect(a.location, '소극장');
       expect(a.title, '공연');
     });
-  });
-
-  group('errors', () {
-    test('empty', () => expect(err('   '), ParseError.empty));
-    test('not a dewbead', () => expect(err('X foo'), ParseError.notADewbead));
-    test('N with junk', () => expect(err('N광고'), ParseError.notADewbead));
-    test(
-      'missing >',
-      () => expect(err('Et+1d'), ParseError.missingTitleMarker),
-    );
-    test(
-      'todo with ~',
-      () => expect(err('T03-15~16:00>x'), ParseError.todoWithEndpoint),
-    );
-    test(
-      'multiple ~',
-      () =>
-          expect(err('Et+1d14:00~16:00~18:00>x'), ParseError.multipleEndpoints),
-    );
-    test(
-      't with h unit malformed',
-      () => expect(err('Et+1h>x'), ParseError.malformedDatetime),
-    );
-    test(
-      'now junk',
-      () => expect(err('En+1x>x'), ParseError.malformedDatetime),
-    );
-    test(
-      'invalid clock',
-      () => expect(err('Et+1d25:00>x'), ParseError.invalidClock),
-    );
-    test('invalid date', () => expect(err('T13-40>x'), ParseError.invalidDate));
-    test(
-      'malformed endpoint',
-      () => expect(err('Et+1d14:00~zzz>x'), ParseError.malformedEndpoint),
-    );
-    test('over-long numeric offset is graceful (no throw)', () {
-      expect(
-        err('Et+99999999999999999999999999999999d>x'),
-        ParseError.malformedDatetime,
-      );
+    test('empty location (@>) normalizes to null', () {
+      expect(ast('Et+1@>회의').location, isNull);
     });
   });
 
-  group('today anchor', () {
-    test('offset days + clock', () {
-      final a = ast('Et+1d15:00>x').when as TodayAnchor;
-      expect(a.offset, 1);
-      expect(a.offsetUnit, DateUnit.day);
-      expect(a.weekday, isNull);
-      expect(a.clock, const Clock(15, 0));
+  group('today anchor (t)', () {
+    test('bare t is offset 0, all-day', () {
+      final a = ast('Et>x');
+      expect(a.when.date, const TodayDate(0));
+      expect(a.when.time, isNull);
     });
-    test('weekday + clock', () {
-      final a = ast('Et.fri19:00>x').when as TodayAnchor;
-      expect(a.offset, isNull);
-      expect(a.weekday, Weekday.fri);
-      expect(a.clock, const Clock(19, 0));
-    });
-    test('week offset + weekday, all-day token', () {
-      final a = ast('Et+3w.thu>x').when as TodayAnchor;
-      expect(a.offset, 3);
-      expect(a.offsetUnit, DateUnit.week);
-      expect(a.weekday, Weekday.thu);
-      expect(a.clock, isNull);
+    test('t+1 with clock', () {
+      final a = ast('Et+1/15:00>x');
+      expect(a.when.date, const TodayDate(1));
+      expect(a.when.time, const ClockTime(15, 0));
     });
     test('negative offset', () {
-      final a = ast('Et-2d>x').when as TodayAnchor;
-      expect(a.offset, -2);
-      expect(a.offsetUnit, DateUnit.day);
-    });
-    test('bare t is a valid all-day today anchor', () {
-      final a = parse('Et>x');
-      expect(a, isA<Ok<DewbeadAst>>());
-      final t = (a as Ok<DewbeadAst>).value.when as TodayAnchor;
-      expect(t.offset, isNull);
-      expect(t.offsetUnit, isNull);
-      expect(t.weekday, isNull);
-      expect(t.clock, isNull);
+      expect(ast('Et-2>x').when.date, const TodayDate(-2));
     });
   });
 
-  group('now anchor', () {
-    test('single delta', () {
-      expect((ast('En+1h>x').when as NowAnchor).deltas, [
-        const Delta(1, TimeUnit.hour),
-      ]);
+  group('week anchor (w)', () {
+    test('w.fri no offset', () {
+      expect(ast('Ew.fri>x').when.date, const WeekDate(0, Weekday.fri));
     });
-    test('chained deltas', () {
-      expect((ast('En+1d1h>x').when as NowAnchor).deltas, [
-        const Delta(1, TimeUnit.day),
-        const Delta(1, TimeUnit.hour),
-      ]);
+    test('w+1.mon', () {
+      expect(ast('Ew+1.mon>x').when.date, const WeekDate(1, Weekday.mon));
     });
-    test('minutes', () {
-      expect((ast('En+30m>x').when as NowAnchor).deltas, [
-        const Delta(30, TimeUnit.minute),
-      ]);
+    test('w without weekday is malformed', () {
+      expect(err('Ew>x'), ParseError.malformedDatetime);
+      expect(err('Ew+1>x'), ParseError.malformedDatetime);
     });
-    test('bare n with no deltas is malformed', () {
-      final r = parse('En>x');
-      expect(r, isA<Err<DewbeadAst>>());
-      expect((r as Err<DewbeadAst>).reason, ParseError.malformedDatetime);
+    test('w with a day number (w.17) is malformed', () {
+      expect(err('Ew.17>x'), ParseError.malformedDatetime);
+    });
+  });
+
+  group('month anchor (mo)', () {
+    test('mo.17 no offset', () {
+      expect(ast('Tmo.17>x').when.date, const MonthDate(0, 17));
+    });
+    test('mo+1.5 / mo-1.5', () {
+      expect(ast('Tmo+1.5>x').when.date, const MonthDate(1, 5));
+      expect(ast('Tmo-1.5>x').when.date, const MonthDate(-1, 5));
+    });
+    test('mo without a day is malformed', () {
+      expect(err('Tmo>x'), ParseError.malformedDatetime);
+      expect(err('Tmo+1>x'), ParseError.malformedDatetime);
+    });
+    test('mo with a weekday (mo.fri) is malformed', () {
+      expect(err('Tmo.fri>x'), ParseError.malformedDatetime);
+    });
+    test('day out of range is invalidDate', () {
+      expect(err('Tmo.40>x'), ParseError.invalidDate);
     });
   });
 
   group('absolute date', () {
-    test('full date with year, no clock', () {
-      final a = ast('T2026-03-15>x').when as AbsoluteDate;
-      expect(a.year, 2026);
-      expect(a.month, 3);
-      expect(a.day, 15);
-      expect(a.clock, isNull);
+    test('full date with year', () {
+      expect(
+        ast('T2026-03-15>x').when.date,
+        const AbsoluteDate(year: 2026, month: 3, day: 15),
+      );
     });
     test('MM-DD no year', () {
-      final a = ast('T03-15>x').when as AbsoluteDate;
-      expect(a.year, isNull);
-      expect(a.month, 3);
-      expect(a.day, 15);
+      expect(
+        ast('T03-15>x').when.date,
+        const AbsoluteDate(month: 3, day: 15),
+      );
     });
-    test('absolute with space + clock', () {
-      final a = ast('E2026-03-15 09:00>x').when as AbsoluteDate;
-      expect(a.year, 2026);
-      expect(a.clock, const Clock(9, 0));
+    test('absolute with /clock', () {
+      final a = ast('E2026-03-15/09:00>x');
+      expect(a.when.date, const AbsoluteDate(year: 2026, month: 3, day: 15));
+      expect(a.when.time, const ClockTime(9, 0));
+    });
+    test('invalid date', () => expect(err('T13-40>x'), ParseError.invalidDate));
+  });
+
+  group('time_part', () {
+    test('relative n on t0', () {
+      final a = ast('Et/n+1h>x');
+      expect(a.when.date, const TodayDate(0));
+      expect(a.when.time, const RelativeTime([Delta(1, TimeUnit.hour)]));
+    });
+    test('chained relative deltas', () {
+      expect(
+        (ast('Et/n+1d1h>x').when.time as RelativeTime).deltas,
+        const [Delta(1, TimeUnit.day), Delta(1, TimeUnit.hour)],
+      );
+    });
+    test('relative n on a non-zero t offset is malformed (t+3/n+1h)', () {
+      expect(err('Et+3/n+1h>x'), ParseError.malformedDatetime);
+    });
+    test('relative n on a non-t anchor is malformed', () {
+      expect(err('Ew.fri/n+1h>x'), ParseError.malformedDatetime);
+    });
+    test('invalid clock', () {
+      expect(err('Et+1/25:00>x'), ParseError.invalidClock);
+    });
+    test('clock boundaries 00:00 and 23:59 are valid', () {
+      expect(ast('Et+1/00:00>x').when.time, const ClockTime(0, 0));
+      expect(ast('Et+1/23:59>x').when.time, const ClockTime(23, 59));
+    });
+    test('garbage time_part is malformed', () {
+      expect(err('Et+1/zz>x'), ParseError.malformedDatetime);
+    });
+    test('extra slash is malformed', () {
+      expect(err('Et+1/15:00/x>x'), ParseError.malformedDatetime);
     });
   });
 
   group('endpoints', () {
     test('duration', () {
-      final e = ast('Et+1d15:00~+85m>x').endpoint;
+      final e = ast('Et+1/15:00~+85m>x').endpoint;
       expect(e, isA<DurationEndpoint>());
-      expect((e as DurationEndpoint).deltas, [
-        const Delta(85, TimeUnit.minute),
+      expect((e as DurationEndpoint).deltas, const [Delta(85, TimeUnit.minute)]);
+    });
+    test('duration with multiple deltas', () {
+      final e = ast('Et+1/15:00~+1h30m>x').endpoint;
+      expect((e as DurationEndpoint).deltas, const [
+        Delta(1, TimeUnit.hour),
+        Delta(30, TimeUnit.minute),
       ]);
     });
-    test('clock only', () {
-      final e = ast('Et+1d14:00~16:00>x').endpoint;
-      expect(e, isA<ClockEndpoint>());
-      expect((e as ClockEndpoint).clock, const Clock(16, 0));
+    test('negative duration', () {
+      final e = ast('Et+1/15:00~-30m>x').endpoint;
+      expect(
+        (e as DurationEndpoint).deltas,
+        const [Delta(-30, TimeUnit.minute)],
+      );
     });
-    test('absolute endpoint, year omitted', () {
-      final e = ast('E2026-12-30 09:00~01-02 18:00>x').endpoint;
-      expect(e, isA<AbsoluteEndpoint>());
-      final d = (e as AbsoluteEndpoint).date;
-      expect(d.year, isNull);
-      expect(d.month, 1);
-      expect(d.day, 2);
-      expect(d.clock, const Clock(18, 0));
+    test('datetime endpoint with a week anchor', () {
+      final e = ast('Et+1/22:00~w.fri/10:00>x').endpoint;
+      final dt = (e as DatetimeEndpoint).datetime;
+      expect(dt.date, const WeekDate(0, Weekday.fri));
+      expect(dt.time, const ClockTime(10, 0));
     });
-    test('no endpoint', () => expect(ast('Et+1d15:00>x').endpoint, isNull));
+    test('datetime endpoint (cross-midnight, date explicit)', () {
+      final e = ast('Et+1/22:00~t+2/02:00>x').endpoint;
+      expect(e, isA<DatetimeEndpoint>());
+      final dt = (e as DatetimeEndpoint).datetime;
+      expect(dt.date, const TodayDate(2));
+      expect(dt.time, const ClockTime(2, 0));
+    });
+    test('no endpoint', () => expect(ast('Et+1/15:00>x').endpoint, isNull));
+    test('todo with ~ is rejected', () {
+      expect(err('T03-15~+1h>x'), ParseError.todoWithEndpoint);
+    });
+    test('multiple ~ rejected', () {
+      expect(err('Et+1/14:00~+1h~+2h>x'), ParseError.multipleEndpoints);
+    });
+    test('malformed endpoint', () {
+      expect(err('Et+1/14:00~zzz>x'), ParseError.malformedEndpoint);
+    });
+  });
+
+  group('errors', () {
+    test('not a dewbead', () => expect(err('X foo>x'), ParseError.notADewbead));
+    test('missing >', () => expect(err('Et+1'), ParseError.missingTitleMarker));
+    test('over-long numeric offset is graceful (no throw)', () {
+      expect(
+        err('Et+99999999999999999999999999999999>x'),
+        ParseError.malformedDatetime,
+      );
+    });
   });
 }

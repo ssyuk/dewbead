@@ -1,65 +1,32 @@
 import 'ast.dart';
 import 'types.dart';
 
-/// Stage 1: parse a dewbead line into a [DewbeadAst] without touching NOW.
+/// Result of stage-1 [parse]: successfully parsed [asts] plus per-record
+/// [errors], preserving partial-failure semantics across `;;`.
+typedef ParseAstResult = ({List<DewbeadAst> asts, List<RecordError> errors});
+
+/// Stage 1: parse a dewbead document into ASTs without touching NOW.
 ///
-/// Returns [Ok] with the AST, or [Err] with a [ParseError] and the raw input.
-AstResult parse(String dewbead) {
-  final s = dewbead.trim();
-  if (s.isEmpty) return Err(ParseError.empty, dewbead);
-
-  // 1. type / N
-  final first = s[0];
-  if (first == 'N') {
-    if (s.length != 1) return Err(ParseError.notADewbead, dewbead);
-    return const Ok(DewbeadAst(type: DewbeadType.none));
+/// Splits on `;;` (which titles/locations cannot contain) and parses each
+/// record independently. A document of exactly `N` yields empty lists.
+ParseAstResult parse(String document) {
+  final s = document.trim();
+  if (s.isEmpty) {
+    return (asts: const [], errors: [RecordError(ParseError.empty, document)]);
   }
-  final DewbeadType type;
-  switch (first) {
-    case 'E':
-      type = DewbeadType.event;
-    case 'T':
-      type = DewbeadType.todo;
-    default:
-      return Err(ParseError.notADewbead, dewbead);
-  }
+  if (s == 'N') return (asts: const [], errors: const []);
 
-  // 2. title at first '>'
-  final gt = s.indexOf('>');
-  if (gt < 0) return Err(ParseError.missingTitleMarker, dewbead);
-  final title = s.substring(gt + 1);
-  var meta = s.substring(1, gt);
-
-  // 3. location at first '@'
-  String? location;
-  final at = meta.indexOf('@');
-  if (at >= 0) {
-    location = meta.substring(at + 1);
-    meta = meta.substring(0, at);
+  final asts = <DewbeadAst>[];
+  final errors = <RecordError>[];
+  for (final raw in s.split(';;')) {
+    final seg = raw.trim();
+    try {
+      asts.add(_parseRecord(seg));
+    } on _ParseException catch (e) {
+      errors.add(RecordError(e.reason, seg));
+    }
   }
-
-  // 4. when / endpoint split on '~'
-  final seg = meta.split('~');
-  if (seg.length > 2) return Err(ParseError.multipleEndpoints, dewbead);
-  if (seg.length == 2 && type == DewbeadType.todo) {
-    return Err(ParseError.todoWithEndpoint, dewbead);
-  }
-
-  try {
-    final when = _parseDatetime(seg[0]);
-    final endpoint = seg.length == 2 ? _parseEndpoint(seg[1]) : null;
-    return Ok(
-      DewbeadAst(
-        type: type,
-        when: when,
-        endpoint: endpoint,
-        location: location,
-        title: title,
-      ),
-    );
-  } on _ParseException catch (e) {
-    return Err(e.reason, dewbead);
-  }
+  return (asts: asts, errors: errors);
 }
 
 /// Internal control-flow exception carrying a [ParseError].
@@ -68,20 +35,59 @@ class _ParseException implements Exception {
   _ParseException(this.reason);
 }
 
-final _todayRe = RegExp(
-  r'^t'
-  r'(?:([+-]\d{1,9})([dw]))?'
-  r'(?:\.(mon|tue|wed|thu|fri|sat|sun))?'
-  r'(?:(\d{1,2}):(\d{2}))?$',
-);
+DewbeadAst _parseRecord(String s) {
+  if (s.isEmpty) throw _ParseException(ParseError.empty);
 
-final _absRe = RegExp(
-  r'^(?:(\d{4})-)?(\d{2})-(\d{2})'
-  r'(?:[ ](\d{1,2}):(\d{2}))?$',
-);
+  // 1. type (N is document-only; not a valid record).
+  final DewbeadType type;
+  switch (s[0]) {
+    case 'E':
+      type = DewbeadType.event;
+    case 'T':
+      type = DewbeadType.todo;
+    default:
+      throw _ParseException(ParseError.notADewbead);
+  }
 
+  // 2. title at first '>'.
+  final gt = s.indexOf('>');
+  if (gt < 0) throw _ParseException(ParseError.missingTitleMarker);
+  final title = s.substring(gt + 1);
+  var meta = s.substring(1, gt);
+
+  // 3. location at first '@'. Empty location normalizes to null.
+  String? location;
+  final at = meta.indexOf('@');
+  if (at >= 0) {
+    final loc = meta.substring(at + 1);
+    location = loc.isEmpty ? null : loc;
+    meta = meta.substring(0, at);
+  }
+
+  // 4. when / endpoint split on '~'.
+  final parts = meta.split('~');
+  if (parts.length > 2) throw _ParseException(ParseError.multipleEndpoints);
+  if (parts.length == 2 && type == DewbeadType.todo) {
+    throw _ParseException(ParseError.todoWithEndpoint);
+  }
+
+  final when = _parseDatetime(parts[0], ParseError.malformedDatetime);
+  final endpoint = parts.length == 2 ? _parseEndpoint(parts[1]) : null;
+  return DewbeadAst(
+    type: type,
+    when: when,
+    endpoint: endpoint,
+    location: location,
+    title: title,
+  );
+}
+
+final _todayRe = RegExp(r'^t([+-]\d{1,9})?$');
+final _weekRe = RegExp(r'^w([+-]\d{1,9})?\.(mon|tue|wed|thu|fri|sat|sun)$');
+final _monthRe = RegExp(r'^mo([+-]\d{1,9})?\.(\d{1,2})$');
+final _absRe = RegExp(r'^(?:(\d{4})-)?(\d{2})-(\d{2})$');
+final _clockRe = RegExp(r'^(\d{1,2}):(\d{2})$');
 final _deltaRe = RegExp(r'([+-]?\d{1,9})([dhm])');
-final _clockOnlyRe = RegExp(r'^(\d{1,2}):(\d{2})$');
 
 const _weekdays = <String, Weekday>{
   'mon': Weekday.mon,
@@ -93,41 +99,55 @@ const _weekdays = <String, Weekday>{
   'sun': Weekday.sun,
 };
 
-DateSpec _parseDatetime(String tok) {
-  if (tok.isEmpty) throw _ParseException(ParseError.malformedDatetime);
-  switch (tok[0]) {
-    case 't':
-      return _parseToday(tok);
-    case 'n':
-      return _parseNow(tok);
-    default:
-      return _parseAbsolute(tok, ParseError.malformedDatetime);
+/// Parses `date_part [/time_part]`. [onError] is used for structural failures.
+Datetime _parseDatetime(String tok, ParseError onError) {
+  if (tok.isEmpty) throw _ParseException(onError);
+
+  final slash = tok.indexOf('/');
+  final dateTok = slash < 0 ? tok : tok.substring(0, slash);
+  final timeTok = slash < 0 ? null : tok.substring(slash + 1);
+
+  final date = _parseDatePart(dateTok, onError);
+
+  if (timeTok == null) return Datetime(date: date);
+  if (timeTok.contains('/')) throw _ParseException(onError); // extra slash
+
+  if (timeTok.startsWith('n')) {
+    // Relative time is "from now": only valid on `t` at offset 0.
+    if (date is! TodayDate || date.offset != 0) {
+      throw _ParseException(onError);
+    }
+    return Datetime(
+      date: date,
+      time: RelativeTime(_parseDeltas(timeTok.substring(1), onError)),
+    );
   }
+  return Datetime(date: date, time: _parseClock(timeTok, onError));
 }
 
-DateSpec _parseToday(String tok) {
-  final m = _todayRe.firstMatch(tok);
-  if (m == null) throw _ParseException(ParseError.malformedDatetime);
-  int? offset;
-  DateUnit? unit;
-  if (m.group(1) != null) {
-    offset = int.parse(m.group(1)!);
-    unit = m.group(2) == 'w' ? DateUnit.week : DateUnit.day;
+DatePart _parseDatePart(String tok, ParseError onError) {
+  if (tok.startsWith('mo')) {
+    final m = _monthRe.firstMatch(tok);
+    if (m == null) throw _ParseException(onError);
+    final offset = m.group(1) == null ? 0 : int.parse(m.group(1)!);
+    final dom = int.parse(m.group(2)!);
+    if (dom < 1 || dom > 31) throw _ParseException(ParseError.invalidDate);
+    return MonthDate(offset, dom);
   }
-  final weekday = m.group(3) == null ? null : _weekdays[m.group(3)!];
-  final clock = m.group(4) == null
-      ? null
-      : _clock(int.parse(m.group(4)!), int.parse(m.group(5)!));
-  return TodayAnchor(
-    offset: offset,
-    offsetUnit: unit,
-    weekday: weekday,
-    clock: clock,
-  );
+  if (tok.startsWith('w')) {
+    final m = _weekRe.firstMatch(tok);
+    if (m == null) throw _ParseException(onError);
+    final offset = m.group(1) == null ? 0 : int.parse(m.group(1)!);
+    return WeekDate(offset, _weekdays[m.group(2)!]!);
+  }
+  if (tok.startsWith('t')) {
+    final m = _todayRe.firstMatch(tok);
+    if (m == null) throw _ParseException(onError);
+    final offset = m.group(1) == null ? 0 : int.parse(m.group(1)!);
+    return TodayDate(offset);
+  }
+  return _parseAbsolute(tok, onError);
 }
-
-DateSpec _parseNow(String tok) =>
-    NowAnchor(_parseDeltas(tok.substring(1), ParseError.malformedDatetime));
 
 AbsoluteDate _parseAbsolute(String tok, ParseError onError) {
   final m = _absRe.firstMatch(tok);
@@ -138,10 +158,18 @@ AbsoluteDate _parseAbsolute(String tok, ParseError onError) {
   if (month < 1 || month > 12 || day < 1 || day > 31) {
     throw _ParseException(ParseError.invalidDate);
   }
-  final clock = m.group(4) == null
-      ? null
-      : _clock(int.parse(m.group(4)!), int.parse(m.group(5)!));
-  return AbsoluteDate(year: year, month: month, day: day, clock: clock);
+  return AbsoluteDate(year: year, month: month, day: day);
+}
+
+ClockTime _parseClock(String tok, ParseError onError) {
+  final m = _clockRe.firstMatch(tok);
+  if (m == null) throw _ParseException(onError);
+  final h = int.parse(m.group(1)!);
+  final min = int.parse(m.group(2)!);
+  if (h < 0 || h > 23 || min < 0 || min > 59) {
+    throw _ParseException(ParseError.invalidClock);
+  }
+  return ClockTime(h, min);
 }
 
 EndpointSpec _parseEndpoint(String tok) {
@@ -150,13 +178,7 @@ EndpointSpec _parseEndpoint(String tok) {
   if (c == '+' || c == '-') {
     return DurationEndpoint(_parseDeltas(tok, ParseError.malformedEndpoint));
   }
-  final cm = _clockOnlyRe.firstMatch(tok);
-  if (cm != null) {
-    return ClockEndpoint(
-      _clock(int.parse(cm.group(1)!), int.parse(cm.group(2)!)),
-    );
-  }
-  return AbsoluteEndpoint(_parseAbsolute(tok, ParseError.malformedEndpoint));
+  return DatetimeEndpoint(_parseDatetime(tok, ParseError.malformedEndpoint));
 }
 
 List<Delta> _parseDeltas(String body, ParseError onError) {
@@ -173,11 +195,4 @@ List<Delta> _parseDeltas(String body, ParseError onError) {
         _ => TimeUnit.minute,
       }),
   ];
-}
-
-Clock _clock(int h, int m) {
-  if (h < 0 || h > 23 || m < 0 || m > 59) {
-    throw _ParseException(ParseError.invalidClock);
-  }
-  return Clock(h, m);
 }
