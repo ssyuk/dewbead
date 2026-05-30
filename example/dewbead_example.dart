@@ -2,13 +2,17 @@ import 'package:dewbead/dewbead.dart';
 
 void main() {
   final now = DateTime.now();
-  const lines = ['Et+1d15:00>회의', 'T03-15>제출', 'N', 'oops'];
-  for (final line in lines) {
-    switch (parseDewbead(line, now)) {
-      case Ok(:final value):
-        print('$line -> $value');
-      case Err(:final reason):
-        print('$line -> error: $reason');
-    }
+  const document =
+      'Et+1/15:00~+1h@회의실>스탠드업;;Tw.fri>보고서;;Tmo+1.17>정기검진;;쓰레기';
+
+  final result = parseDewbead(document, now);
+
+  print('events:');
+  for (final e in result.events) {
+    print('  $e');
+  }
+  print('errors:');
+  for (final err in result.errors) {
+    print('  $err');
   }
 }

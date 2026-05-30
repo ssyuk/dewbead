@@ -1,6 +1,6 @@
 name: dewbead
-description: Pure-Dart parser for dewbead schedule lines — turns dewdrop model output into structured, timezone-safe ParsedEvents. No runtime dependencies.
-version: 0.1.0
+description: Pure-Dart parser for dewbead schedule documents — turns dewdrop model output into structured, timezone-safe ParsedEvents. No runtime dependencies.
+version: 0.2.0
 repository: https://github.com/ssyuk/dewbead
 
 environment:

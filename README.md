@@ -1,40 +1,49 @@
 # dewbead
 
 Pure-Dart parser for `dewbead` lines — the single-line output format of the
-`dewdrop` schedule-extraction model. Turns one line into a structured
-`ParsedEvent`. No runtime dependencies.
+`dewdrop` schedule-extraction model. Turns a document into structured
+`ParsedEvent`s. No runtime dependencies.
 
 ## Design: two stages, NOW isolated
 
-The model never knows the current time. So does the parser's stage 1:
+The model never knows the current time, and neither does the parser's stage 1:
 
-- `parse(String) -> AstResult` — pure syntax, **never touches NOW**.
+- `parse(String document)` — pure syntax, **never touches NOW**. Splits on `;;`
+  and returns `({List<DewbeadAst> asts, List<RecordError> errors})`.
 - `resolve(DewbeadAst, DateTime now, {String? sourceText}) -> ParsedEvent` —
-  the only place NOW is used (weekday/week math, carry, year inference,
+  the only place NOW is used (day/week/month math, carry, year inference,
   endpoint computation, review flags).
-- `parseDewbead(String, DateTime now, {String? sourceText}) -> ParseResult` —
-  runs both.
+- `parseDewbead(String document, DateTime now, {String? sourceText}) ->
+  ParseResult` — runs both, returning `{ events, errors }`.
 
-Parsing never throws: failures come back as `Err(reason, rawInput)`.
+Parsing never throws: per-record failures come back as `RecordError(reason,
+rawInput)` in `ParseResult.errors`, while the records that parsed are in
+`ParseResult.events`.
 
 ## Grammar (summary)
 
 ```
-line       = "N" | type body
+document   = "N" | record {";;" record}
+record     = type datetime ["~" endpoint] ["@" location] ">" title
 type       = "E" (event) | "T" (todo)
-body       = when ["@" location] ">" title
-when       = datetime ["~" endpoint]      // "~" is event-only
-datetime   = t-anchor | n-anchor | absolute
-t-anchor   = "t" [±Nd|±Nw] [".WD"] [hh:mm]   // date anchor; no h/m
-n-anchor   = "n" {±N(d|h|m)}                 // now anchor; no clock
-absolute   = (yyyy-)mm-dd [hh:mm]
-endpoint   = "+"… duration | hh:mm (date from start) | absolute
+datetime   = date_part ["/" time_part]    // "/" present => has a time
+date_part  = "t" [±N]                      // today + N days
+           | "w" [±N] "." weekday          // week ±N, weekday required
+           | "mo" [±N] "." dom             // month ±N, day required
+           | (yyyy-)mm-dd                  // ISO absolute
+time_part  = hh:mm                         // absolute clock
+           | "n" {±N(d|h|m)}               // from NOW (t offset 0 only)
+endpoint   = "+"… duration | datetime      // "~" is event-only
 ```
 
-- All-day when no clock is present (`n`-anchors are never all-day).
-- Week = Monday start (ISO-8601). `t+Nw` = `+N*7` days.
-- ClockEndpoint earlier than start rolls to the next day (`22:00~02:00`).
-- AbsoluteEndpoint with omitted year infers from **start**, not NOW.
+- All-day when there is no `/time_part`.
+- Anchor is the unit: `t+1` = 1 day, `w+1` = 1 week, `mo+1` = 1 month.
+- Week = Monday start (ISO-8601).
+- Endpoints are `duration` (`~+90m`) or a full `datetime` with an explicit date
+  (`~t+2/02:00`). There is no clock-only inheritance and no midnight-rollover
+  correction — cross-day ranges name their end date.
+- No past-time correction: `w.mon`/`mo.5` resolve as-is even if already past.
+  Absolute `MM-DD` still infers a year (rolls forward if past).
 
 ## Usage
 
@@ -42,15 +51,18 @@ endpoint   = "+"… duration | hh:mm (date from start) | absolute
 import 'package:dewbead/dewbead.dart';
 
 void main() {
-  // Fixed `now` here so the output is deterministic; in your app pass DateTime.now().
+  // Fixed `now` here for deterministic output; in your app pass DateTime.now().
   final now = DateTime(2026, 3, 10, 9, 0); // Tuesday, local
-  switch (parseDewbead('Et+1d15:00~+1h@회의실>스탠드업', now)) {
-    case Ok(:final value):
-      print(value.start);    // 2026-03-11 15:00:00.000
-      print(value.end);      // 2026-03-11 16:00:00.000
-      print(value.location); // 회의실
-    case Err(:final reason):
-      print('parse failed: $reason');
+  final result = parseDewbead('Et+1/15:00~+1h@회의실>스탠드업;;Tw.fri>보고서', now);
+
+  for (final e in result.events) {
+    print('${e.type.name} ${e.title} ${e.start ?? e.end}');
+  }
+  // event 스탠드업 2026-03-11 15:00:00.000
+  // todo 보고서 2026-03-13 00:00:00.000
+
+  for (final err in result.errors) {
+    print('parse failed: ${err.reason} on "${err.rawInput}"');
   }
 }
 ```
@@ -61,12 +73,22 @@ void main() {
 zone. The library never converts to UTC, so `toIso8601String()` never emits
 `Z`. If you need an explicit zone, apply it at your app boundary.
 
-## Known limitations (v1)
+## Review flags
 
-- No per-month day/leap validation: `02-30` rolls over via `DateTime`
-  normalization (→ `03-02`).
-- Model-owned review flags (`vague_time`, etc.) are not yet carried on the
-  line; only code flags (`inferredDate`, `inferredTitle`, `partialInfo`) are
-  emitted. `inferredTitle` normalization aggressiveness is still being tuned.
+`resolve` attaches code-owned hints to each event:
 
-See `dewbead-v1.md` for the full format specification.
+- `partialInfo` — empty title.
+- `inferredDate` — a year was filled into an `MM-DD`, or an `mo` day was clamped
+  to the month's last day.
+- `inferredTitle` — the (normalized) title is absent from the supplied
+  `sourceText`. Only evaluated when `sourceText` is provided; omitting it
+  skips the check, so the flag is never set in that case.
+
+## Known limitations
+
+- No per-month day/leap validation at parse time: `02-30` rolls over via
+  `DateTime` normalization (→ `03-02`). `mo` anchors clamp to month-end instead.
+- `inferredTitle` normalization aggressiveness is still being tuned.
+
+See `dewbead-v2.md` for the full format specification. The legacy v1 format is
+documented in `dewbead-v1.md` and is available in the 0.1.0 release.
