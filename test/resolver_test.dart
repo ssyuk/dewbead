@@ -4,7 +4,7 @@ import 'package:test/test.dart';
 void main() {
   final now = DateTime(2026, 3, 10, 9, 0); // Tuesday, local
 
-  DewbeadAst ev(DateSpec when, {EndpointSpec? end, String title = 'x'}) =>
+  DewbeadAst ev(Datetime when, {EndpointSpec? end, String title = 'x'}) =>
       DewbeadAst(
         type: DewbeadType.event,
         when: when,
@@ -12,57 +12,99 @@ void main() {
         title: title,
       );
 
-  group('today anchor', () {
-    test('offset day + clock', () {
+  group('today anchor (t)', () {
+    test('t+1 + clock', () {
       final e = resolve(
-        ev(
-          const TodayAnchor(
-            offset: 1,
-            offsetUnit: DateUnit.day,
-            clock: Clock(15, 0),
-          ),
-        ),
+        ev(const Datetime(date: TodayDate(1), time: ClockTime(15, 0))),
         now,
       );
       expect(e.start, DateTime(2026, 3, 11, 15, 0));
       expect(e.isAllDay, isFalse);
     });
-    test('weekday in current week (Monday start)', () {
+    test('bare t is all-day today', () {
+      final e = resolve(ev(const Datetime(date: TodayDate(0))), now);
+      expect(e.start, DateTime(2026, 3, 10));
+      expect(e.isAllDay, isTrue);
+    });
+    test('t+3 all-day', () {
+      final e = resolve(ev(const Datetime(date: TodayDate(3))), now);
+      expect(e.start, DateTime(2026, 3, 13));
+      expect(e.isAllDay, isTrue);
+    });
+  });
+
+  group('week anchor (w)', () {
+    test('this week Friday (Monday start)', () {
       final e = resolve(
-        ev(const TodayAnchor(weekday: Weekday.fri, clock: Clock(19, 0))),
+        ev(const Datetime(date: WeekDate(0, Weekday.fri), time: ClockTime(19, 0))),
         now,
       );
       expect(e.start, DateTime(2026, 3, 13, 19, 0));
     });
-    test('week offset + weekday, all-day', () {
-      final e = resolve(
-        ev(
-          const TodayAnchor(
-            offset: 3,
-            offsetUnit: DateUnit.week,
-            weekday: Weekday.thu,
-          ),
-        ),
-        now,
-      );
+    test('w+3.thu all-day', () {
+      final e = resolve(ev(const Datetime(date: WeekDate(3, Weekday.thu))), now);
       expect(e.start, DateTime(2026, 4, 2));
       expect(e.isAllDay, isTrue);
     });
-    test('past weekday (t.mon while Tue) computed as-is', () {
-      final e = resolve(ev(const TodayAnchor(weekday: Weekday.mon)), now);
+    test('w+1.mon', () {
+      final e = resolve(ev(const Datetime(date: WeekDate(1, Weekday.mon))), now);
+      expect(e.start, DateTime(2026, 3, 16));
+    });
+    test('past weekday (w.mon while Tue) computed as-is, no correction', () {
+      final e = resolve(ev(const Datetime(date: WeekDate(0, Weekday.mon))), now);
       expect(e.start, DateTime(2026, 3, 9));
     });
   });
 
-  group('now anchor', () {
-    test('hour add', () {
-      final e = resolve(ev(const NowAnchor([Delta(1, TimeUnit.hour)])), now);
+  group('month anchor (mo)', () {
+    test('this month 17th, all-day', () {
+      final e = resolve(ev(const Datetime(date: MonthDate(0, 17))), now);
+      expect(e.start, DateTime(2026, 3, 17));
+      expect(e.isAllDay, isTrue);
+    });
+    test('mo+1.17 -> next month', () {
+      final e = resolve(ev(const Datetime(date: MonthDate(1, 17))), now);
+      expect(e.start, DateTime(2026, 4, 17));
+    });
+    test('this month 5th in the past stays (no correction)', () {
+      final e = resolve(ev(const Datetime(date: MonthDate(0, 5))), now);
+      expect(e.start, DateTime(2026, 3, 5));
+      expect(e.review, isEmpty);
+    });
+    test('month-end clamp sets inferredDate (mo+1.31 in April -> 04-30)', () {
+      final e = resolve(ev(const Datetime(date: MonthDate(1, 31))), now);
+      expect(e.start, DateTime(2026, 4, 30));
+      expect(e.review, contains(ReviewFlag.inferredDate));
+    });
+    test('year carry across December (mo+10.15 from March -> Jan next year)', () {
+      final e = resolve(ev(const Datetime(date: MonthDate(10, 15))), now);
+      expect(e.start, DateTime(2027, 1, 15));
+    });
+    test('mo-1.15 from January carries back to December of prior year', () {
+      final e = resolve(
+        ev(const Datetime(date: MonthDate(-1, 15))),
+        DateTime(2026, 1, 10), // January NOW: -1 month -> Dec 2025
+      );
+      expect(e.start, DateTime(2025, 12, 15));
+      expect(e.isAllDay, isTrue);
+    });
+  });
+
+  group('relative time (n)', () {
+    test('n+1h is from-now', () {
+      final e = resolve(
+        ev(const Datetime(date: TodayDate(0), time: RelativeTime([Delta(1, TimeUnit.hour)]))),
+        now,
+      );
       expect(e.start, DateTime(2026, 3, 10, 10, 0));
       expect(e.isAllDay, isFalse);
     });
-    test('day+hour carries past midnight (09:00 + 25h)', () {
+    test('n+1d1h carries past midnight', () {
       final e = resolve(
-        ev(const NowAnchor([Delta(1, TimeUnit.day), Delta(1, TimeUnit.hour)])),
+        ev(const Datetime(
+          date: TodayDate(0),
+          time: RelativeTime([Delta(1, TimeUnit.day), Delta(1, TimeUnit.hour)]),
+        )),
         now,
       );
       expect(e.start, DateTime(2026, 3, 11, 10, 0));
@@ -74,7 +116,7 @@ void main() {
       final e = resolve(
         const DewbeadAst(
           type: DewbeadType.todo,
-          when: AbsoluteDate(year: 2026, month: 3, day: 15),
+          when: Datetime(date: AbsoluteDate(year: 2026, month: 3, day: 15)),
           title: '제출',
         ),
         now,
@@ -88,7 +130,7 @@ void main() {
       final e = resolve(
         const DewbeadAst(
           type: DewbeadType.todo,
-          when: AbsoluteDate(month: 3, day: 15),
+          when: Datetime(date: AbsoluteDate(month: 3, day: 15)),
           title: '제출',
         ),
         now,
@@ -100,7 +142,7 @@ void main() {
       final e = resolve(
         const DewbeadAst(
           type: DewbeadType.todo,
-          when: AbsoluteDate(month: 3, day: 5),
+          when: Datetime(date: AbsoluteDate(month: 3, day: 5)),
           title: '제출',
         ),
         now,
@@ -114,11 +156,7 @@ void main() {
     test('duration', () {
       final e = resolve(
         ev(
-          const TodayAnchor(
-            offset: 1,
-            offsetUnit: DateUnit.day,
-            clock: Clock(15, 0),
-          ),
+          const Datetime(date: TodayDate(1), time: ClockTime(15, 0)),
           end: const DurationEndpoint([Delta(85, TimeUnit.minute)]),
         ),
         now,
@@ -126,76 +164,46 @@ void main() {
       expect(e.start, DateTime(2026, 3, 11, 15, 0));
       expect(e.end, DateTime(2026, 3, 11, 16, 25));
     });
-    test('(a) clock endpoint crossing midnight rolls +1 day', () {
+    test('datetime endpoint crossing midnight uses explicit date', () {
       final e = resolve(
         ev(
-          const TodayAnchor(
-            offset: 1,
-            offsetUnit: DateUnit.day,
-            clock: Clock(22, 0),
+          const Datetime(date: TodayDate(1), time: ClockTime(22, 0)),
+          end: const DatetimeEndpoint(
+            Datetime(date: TodayDate(2), time: ClockTime(2, 0)),
           ),
-          end: const ClockEndpoint(Clock(2, 0)),
         ),
         now,
       );
       expect(e.start, DateTime(2026, 3, 11, 22, 0));
       expect(e.end, DateTime(2026, 3, 12, 2, 0));
     });
-    test('(b) clock endpoint not crossing midnight stays same day', () {
+    test('datetime endpoint with MM-DD infers year from start, not now', () {
       final e = resolve(
         ev(
-          const TodayAnchor(
-            offset: 1,
-            offsetUnit: DateUnit.day,
-            clock: Clock(14, 0),
+          const Datetime(
+            date: AbsoluteDate(year: 2026, month: 12, day: 30),
+            time: ClockTime(9, 0),
           ),
-          end: const ClockEndpoint(Clock(16, 0)),
-        ),
-        now,
-      );
-      expect(e.start, DateTime(2026, 3, 11, 14, 0));
-      expect(e.end, DateTime(2026, 3, 11, 16, 0));
-    });
-    test('(c) absolute endpoint infers year from start, not now', () {
-      final e = resolve(
-        ev(
-          const AbsoluteDate(
-            year: 2026,
-            month: 12,
-            day: 30,
-            clock: Clock(9, 0),
-          ),
-          end: const AbsoluteEndpoint(
-            AbsoluteDate(month: 1, day: 2, clock: Clock(18, 0)),
+          end: const DatetimeEndpoint(
+            Datetime(date: AbsoluteDate(month: 1, day: 2), time: ClockTime(18, 0)),
           ),
         ),
         now,
       );
       expect(e.start, DateTime(2026, 12, 30, 9, 0));
       expect(e.end, DateTime(2027, 1, 2, 18, 0));
-    });
-    test('all-day start with a clock endpoint keeps isAllDay from start', () {
-      final e = resolve(
-        ev(const TodayAnchor(), end: const ClockEndpoint(Clock(16, 0))),
-        now,
-      );
-      expect(e.isAllDay, isTrue);
-      expect(e.start, DateTime(2026, 3, 10));
-      expect(e.end, DateTime(2026, 3, 10, 16, 0));
+      expect(e.review, contains(ReviewFlag.inferredDate));
     });
   });
 
   group('review flags', () {
     test('empty title -> partialInfo', () {
-      final e = resolve(
-        ev(const TodayAnchor(offset: 1, offsetUnit: DateUnit.day), title: ''),
-        now,
-      );
+      final e = resolve(ev(const Datetime(date: TodayDate(1)), title: ''), now);
       expect(e.review, contains(ReviewFlag.partialInfo));
     });
     test('inferredTitle set when title absent from sourceText', () {
       final e = resolve(
-        ev(const TodayAnchor(offset: 1, offsetUnit: DateUnit.day), title: '미팅'),
+        ev(const Datetime(date: TodayDate(1)), title: '미팅'),
         now,
         sourceText: '내일 회의 잡아줘',
       );
@@ -203,10 +211,7 @@ void main() {
     });
     test('inferredTitle NOT set when normalized title is a substring', () {
       final e = resolve(
-        ev(
-          const TodayAnchor(offset: 1, offsetUnit: DateUnit.day),
-          title: '갈매기',
-        ),
+        ev(const Datetime(date: TodayDate(1)), title: '갈매기'),
         now,
         sourceText: '공연명: 갈매기 보러가자',
       );
@@ -214,19 +219,16 @@ void main() {
     });
     test('inferredTitle held when sourceText omitted', () {
       final e = resolve(
-        ev(const TodayAnchor(offset: 1, offsetUnit: DateUnit.day), title: '미팅'),
+        ev(const Datetime(date: TodayDate(1)), title: '미팅'),
         now,
       );
       expect(e.review, isNot(contains(ReviewFlag.inferredTitle)));
     });
-  });
-
-  group('review flag combinations', () {
-    test('inferredDate and inferredTitle together on a todo', () {
+    test('inferredDate + inferredTitle together on a todo', () {
       final e = resolve(
         const DewbeadAst(
           type: DewbeadType.todo,
-          when: AbsoluteDate(month: 3, day: 5),
+          when: Datetime(date: AbsoluteDate(month: 3, day: 5)),
           title: '미팅',
         ),
         now,
@@ -240,28 +242,21 @@ void main() {
         ]),
       );
     });
+  });
 
-    test('inferredDate fires for an event too (not only todo)', () {
+  group('todo routing', () {
+    test('todo deadline routed to end, start null', () {
       final e = resolve(
         const DewbeadAst(
-          type: DewbeadType.event,
-          when: AbsoluteDate(month: 3, day: 15),
-          title: '행사',
+          type: DewbeadType.todo,
+          when: Datetime(date: MonthDate(1, 17)),
+          title: '정기검진',
         ),
         now,
       );
-      expect(e.start, DateTime(2026, 3, 15));
-      expect(e.review, contains(ReviewFlag.inferredDate));
-    });
-  });
-
-  group('none', () {
-    test('none yields empty event', () {
-      final e = resolve(const DewbeadAst(type: DewbeadType.none), now);
-      expect(e.type, DewbeadType.none);
       expect(e.start, isNull);
-      expect(e.end, isNull);
-      expect(e.review, isEmpty);
+      expect(e.end, DateTime(2026, 4, 17));
+      expect(e.isAllDay, isTrue);
     });
   });
 }
