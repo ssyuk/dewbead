@@ -16,10 +16,10 @@ void main() {
     expect(r.errors, isEmpty);
   });
 
-  test('blank document surfaces a single empty error', () {
+  test('blank document yields empty result, not an error', () {
     final r = parseDewbead('   ', now);
     expect(r.events, isEmpty);
-    expect(r.errors.single.reason, ParseError.empty);
+    expect(r.errors, isEmpty);
   });
 
   test('multi-record resolves all, in order', () {

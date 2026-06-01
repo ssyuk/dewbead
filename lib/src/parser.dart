@@ -11,15 +11,15 @@ typedef ParseAstResult = ({List<DewbeadAst> asts, List<RecordError> errors});
 /// record independently. A document of exactly `N` yields empty lists.
 ParseAstResult parse(String document) {
   final s = document.trim();
-  if (s.isEmpty) {
-    return (asts: const [], errors: [RecordError(ParseError.empty, document)]);
-  }
-  if (s == 'N') return (asts: const [], errors: const []);
+  // Empty input is "nothing to schedule," not a parse failure — same result as
+  // `N`. A failure means we tried to parse a record and it was malformed.
+  if (s.isEmpty || s == 'N') return (asts: const [], errors: const []);
 
   final asts = <DewbeadAst>[];
   final errors = <RecordError>[];
   for (final raw in s.split(';;')) {
     final seg = raw.trim();
+    if (seg.isEmpty) continue; // empty segment (trailing/`;;;;`) is skipped, not an error
     try {
       asts.add(_parseRecord(seg));
     } on _ParseException catch (e) {
@@ -36,7 +36,7 @@ class _ParseException implements Exception {
 }
 
 DewbeadAst _parseRecord(String s) {
-  if (s.isEmpty) throw _ParseException(ParseError.empty);
+  // Callers pass non-empty, trimmed segments (empty segments are skipped).
 
   // 1. type (N is document-only; not a valid record).
   final DewbeadType type;

@@ -27,10 +27,17 @@ void main() {
       expect(r.asts, isEmpty);
       expect(r.errors, isEmpty);
     });
-    test('empty -> single empty error', () {
+    test('empty -> empty asts and errors (not an error)', () {
       final r = parse('   ');
       expect(r.asts, isEmpty);
-      expect(r.errors.single.reason, ParseError.empty);
+      expect(r.errors, isEmpty);
+    });
+    test('trailing and consecutive ;; segments are skipped, not errors', () {
+      expect(parse('Et+1/15:00>회의;;').errors, isEmpty);
+      expect(parse(';;Et+1/15:00>회의').errors, isEmpty);
+      final r = parse('Et+1/15:00>a;;;;Tmo.5>b');
+      expect(r.asts, hasLength(2));
+      expect(r.errors, isEmpty);
     });
     test('two records via ;;', () {
       final r = parse('Et+1/15:00>회의;;Tw.fri>보고서');

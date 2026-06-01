@@ -7,9 +7,9 @@ import 'types.dart';
 /// Runs stage-1 [parse] (splitting on `;;`), then stage-2 [resolve] on each
 /// parsed record with [now] and the optional [sourceText]. Returns a
 /// [ParseResult] partitioned into successfully resolved [ParseResult.events]
-/// and per-record [ParseResult.errors]. A document of exactly `N` yields both lists empty;
-/// a blank/whitespace document surfaces as a single [ParseError.empty] in
-/// [ParseResult.errors].
+/// and per-record [ParseResult.errors]. A document of exactly `N`, or a
+/// blank/whitespace document, yields both lists empty (nothing to schedule is
+/// not a parse error).
 ParseResult parseDewbead(String document, DateTime now, {String? sourceText}) {
   final parsed = parse(document);
   return ParseResult(

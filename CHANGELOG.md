@@ -1,3 +1,11 @@
+## 0.2.1
+
+- Fix: a blank/whitespace document no longer surfaces a spurious
+  `ParseError.empty`; it now yields an empty `ParseResult` (events and errors
+  both empty), matching `N` — "nothing to schedule" is not a parse failure.
+- Fix: empty segments from trailing or consecutive `;;` (e.g. `E…;;`, `;;E…`,
+  `E…;;;;T…`) are skipped instead of producing `ParseError.empty`, per spec §3a.
+
 ## 0.2.0
 
 - Rewrite to the dewbead v2 format. **Breaking.**
